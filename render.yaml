@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: sncr-login-treinamento
+    runtime: static
+    staticPublishPath: public
+    buildCommand: >-
+      echo "c9576a3436a90483b13d492446c5764dad069aa1a5c78af266d905a3dc0fd58b  app.js
+      95c0908a61633ee401d9a24c5e8166b8544bb1fc8d42a393ed03bfc573cf0c81  index.html
+      9edee1d646d2d8a59f52676fbf04d7ca09ea47eeed8ae434ad2df8707521a9dc  style.css" | grep -oE "[0-9a-f]{64} +[a-z.]+" | sed -E "s/ +/  /" | sha256sum -c - && mkdir -p public && cp app.js index.html style.css public/
+    domains:
+      - sncr-login.jayslansouza.com.br
+    headers:
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: Cache-Control
+        value: no-store
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
