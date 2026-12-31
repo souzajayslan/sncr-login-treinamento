@@ -2,6 +2,7 @@
 // SNCR, treinamento. Fluxo do Manual da API (3a ed., 2.2.4.4): o navegador faz o login e a troca do session_id.
 (() => {
   const API = 'https://api-gateway.hmg.apps.anvisa.gov.br/api-sncr/api/v1/';
+  const SERVIDOR = 'https://rjyeqfaxaagkdibkpvwu.supabase.co/functions/v1/sncr-hmg-servidor';
   const KEY = 'sncr_hmg_pedido', $ = id => document.getElementById(id);
   const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
   const hosts = ['sncr-login.jayslansouza.com.br', 'localhost'];
@@ -48,6 +49,20 @@
     if (!token) return show('O login voltou, mas o token não foi entregue.');
     r.login = 'CONCLUIDO';
     if (p.modo === 'LOGIN') { token = null; return show('Login concluído. O token foi recebido e descartado.'); }
+    // Prova pelo servidor: o token vai uma única vez à função de teste, que faz o pedido. Sem repetição.
+    if (p.modo === 'RCE_SERVIDOR') {
+      r.via = 'SERVIDOR';
+      try {
+        const b = await fetch(SERVIDOR, { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tipo: 'RCE', documento: p.documento, uf: p.uf, token }) });
+        token = null; r.http_servidor = b.status;
+        const j = await b.json().catch(() => ({}));
+        if (b.status !== 200) { r.http_numeracao = b.status < 500 ? 'NAO_PEDIDA' : 'INDETERMINADO'; r.resposta = { mensagem: j.codigo }; return show(b.status < 500 ? 'O servidor de teste recusou. Nenhuma numeração foi pedida.' : 'Resultado indeterminado. Não repita.'); }
+        r.http_numeracao = j.http; r.resposta = { inicio: j.inicio, fim: j.fim, quantidade: j.quantidade, mensagem: j.mensagem, json: j.json };
+        show(j.http === 201 ? 'Numeração fictícia recebida pelo servidor.' : j.http === 'INDETERMINADO' || j.http >= 500 ? 'Resultado indeterminado. Não repita.' : 'A Anvisa recusou o pedido do servidor. Veja a resposta abaixo.');
+      } catch { token = null; r.http_numeracao = 'INDETERMINADO'; show('Resultado indeterminado. Não repita: confira antes no portal de treinamento.'); }
+      return;
+    }
     // Uma única chamada. O manual indica token de 30 segundos e numeração consumida na entrega: nunca repetir.
     try {
       const b = await fetch(API + 'numeracoes/receita-especial-retencao', { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
