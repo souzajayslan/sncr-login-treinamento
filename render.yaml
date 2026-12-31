@@ -4,9 +4,9 @@ services:
     runtime: static
     staticPublishPath: public
     buildCommand: >-
-      echo "c2c04985c927b4336425ef7f23e0afdf8f87252b3166d5dab5b3e999442ab29e  app.js
-      f4a31275799575730d3bad10256b09f2809f3b7db36385a35cae165f10b215b9  index.html
-      9edee1d646d2d8a59f52676fbf04d7ca09ea47eeed8ae434ad2df8707521a9dc  style.css" | grep -oE "[0-9a-f]{64} +[a-z.]+" | sed -E "s/ +/  /" | sha256sum -c - && mkdir -p public && cp app.js index.html style.css public/
+      echo "a2be494bcdf3e1eeab4b8b9928955d7cf6d60367b771e957bdb44e6c5af175b0  app.js
+      d035e5f6f570cecabf7723c8a680ca159f65e46717992fe5a453c8d641e69f87  index.html
+      47dafa960d17807cddd3a60b33f28cdda095dd96db07827131685700d705713a  style.css" | grep -oE "[0-9a-f]{64} +[a-z.]+" | sed -E "s/ +/  /" | sha256sum -c - && mkdir -p public && cp app.js index.html style.css public/
     domains:
       - sncr-login.jayslansouza.com.br
     headers:
