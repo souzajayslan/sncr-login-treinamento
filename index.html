@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SNCR – Teste de integração (treinamento)</title>
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api-gateway.hmg.apps.anvisa.gov.br; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api-gateway.hmg.apps.anvisa.gov.br https://rjyeqfaxaagkdibkpvwu.supabase.co/functions/v1/sncr-hmg-servidor; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="style.css"></head><body><main>
 <p class="tag">AMBIENTE DE TREINAMENTO</p>
 <h1>Conexão com o SNCR</h1>
@@ -11,7 +11,7 @@
 <label>Número do CRM<input id="documento" inputmode="numeric" maxlength="10" required></label>
 <label>UF do CRM<input id="uf" maxlength="2" required></label>
 <label>CNPJ da empresa mantenedora<input id="cnpj" inputmode="numeric" maxlength="18"></label>
-<label>O que testar<select id="modo"><option value="LOGIN">Somente o login</option><option value="RCE">Login e numeração fictícia RCE</option><option value="RET">Login e numeração fictícia RET</option></select></label>
+<label>O que testar<select id="modo"><option value="LOGIN">Somente o login</option><option value="RCE">Login e numeração fictícia RCE</option><option value="RET">Login e numeração fictícia RET</option><option value="RCE_SERVIDOR">Login e RCE pedida pelo servidor</option></select></label>
 <button id="ir" type="submit">Entrar com gov.br</button></form>
 <p id="msg" role="status" aria-live="polite"></p><pre id="out" hidden></pre>
 <p class="nota">Não use dados de pacientes. Este teste não emite receita.</p>
