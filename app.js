@@ -1,78 +1,68 @@
 'use strict';
-// SNCR, treinamento. Fluxo do Manual da API (3a ed., 2.2.4.4): o navegador faz o login e a troca do session_id.
-(() => {
-  const API = 'https://api-gateway.hmg.apps.anvisa.gov.br/api-sncr/api/v1/';
-  const SERVIDOR = 'https://rjyeqfaxaagkdibkpvwu.supabase.co/functions/v1/sncr-hmg-servidor';
-  const KEY = 'sncr_hmg_pedido', $ = id => document.getElementById(id);
-  const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
-  const hosts = ['sncr-login.jayslansouza.com.br', 'localhost'];
-  const say = t => { $('msg').textContent = t; };
-  const cnpjOk = c => {
-    if (!/^\d{14}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
-    const dv = n => { let p = n - 7, s = 0; for (let i = 0; i < n; i++) { s += c[i] * p--; if (p < 2) p = 9; } return s % 11 < 2 ? 0 : 11 - s % 11; };
-    return dv(12) === +c[12] && dv(13) === +c[13];
-  };
-  const r = { etapa: 'SNCR_HMG_LOGIN_NAVEGADOR_v1', ambiente: 'TREINAMENTO', login: 'NAO_CONCLUIDO', http_token: null, http_numeracao: null, resposta: null };
-  const show = (t) => { r.hora = new Date().toISOString(); $('out').textContent = JSON.stringify(r, null, 2); $('out').hidden = false; say(t); };
-
-  $('f').addEventListener('submit', e => {
-    e.preventDefault();
-    if (!hosts.includes(location.hostname)) return say('Endereço não autorizado para este teste.');
-    const p = { modo: $('modo').value, documento: $('documento').value.replace(/\D/g, ''), uf: $('uf').value.trim().toUpperCase(), cnpj: $('cnpj').value.replace(/\D/g, '') };
-    if (!p.documento) return say('Informe só o número do CRM.');
-    if (!UFS.includes(p.uf)) return say('Informe a UF do CRM, por exemplo MG.');
-    if (p.modo !== 'LOGIN' && !cnpjOk(p.cnpj)) return say('Informe um CNPJ válido da empresa mantenedora.');
-    p.state = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
-    p.ate = Date.now() + 300000;
-    sessionStorage.setItem(KEY, JSON.stringify(p));
-    $('ir').disabled = true;
-    location.assign(API + 'auth/login?' + new URLSearchParams({ client_url: location.origin + '/', state: p.state }));
-  });
-
-  async function retorno() {
-    const q = new URLSearchParams(location.search);
-    if (![...q.keys()].length) return;
-    history.replaceState(null, '', '/');
-    let p = null;
-    try { p = JSON.parse(sessionStorage.getItem(KEY)); } catch {}
-    sessionStorage.removeItem(KEY);
-    const sid = q.get('session_id');
-    if (!p || Date.now() > p.ate || !sid || q.getAll('session_id').length !== 1 || q.get('state') !== p.state)
-      return show('Retorno recusado: não corresponde ao login iniciado nesta aba.');
-    $('ir').disabled = true;
-    let token = null;
-    try {
-      const a = await fetch(API + 'auth/token?' + new URLSearchParams({ session_id: sid }), { credentials: 'omit', cache: 'no-store', redirect: 'error' });
-      r.http_token = a.status;
-      if (a.ok) { const j = await a.json(); if (typeof j.access_token === 'string' && j.access_token) token = j.access_token; }
-    } catch { r.http_token = r.http_token ?? 'SEM_RESPOSTA_OU_CORS'; }
-    if (!token) return show('O login voltou, mas o token não foi entregue.');
-    r.login = 'CONCLUIDO';
-    if (p.modo === 'LOGIN') { token = null; return show('Login concluído. O token foi recebido e descartado.'); }
-    // Prova pelo servidor: o token vai uma única vez à função de teste, que faz o pedido. Sem repetição.
-    if (p.modo === 'RCE_SERVIDOR') {
-      r.via = 'SERVIDOR';
-      try {
-        const b = await fetch(SERVIDOR, { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tipo: 'RCE', documento: p.documento, uf: p.uf, token }) });
-        token = null; r.http_servidor = b.status;
-        const j = await b.json().catch(() => ({}));
-        if (b.status !== 200) { r.http_numeracao = b.status < 500 ? 'NAO_PEDIDA' : 'INDETERMINADO'; r.resposta = { mensagem: j.codigo }; return show(b.status < 500 ? 'O servidor de teste recusou. Nenhuma numeração foi pedida.' : 'Resultado indeterminado. Não repita.'); }
-        r.http_numeracao = j.http; r.resposta = { inicio: j.inicio, fim: j.fim, quantidade: j.quantidade, mensagem: j.mensagem, json: j.json };
-        show(j.http === 201 ? 'Numeração fictícia recebida pelo servidor.' : j.http === 'INDETERMINADO' || j.http >= 500 ? 'Resultado indeterminado. Não repita.' : 'A Anvisa recusou o pedido do servidor. Veja a resposta abaixo.');
-      } catch { token = null; r.http_numeracao = 'INDETERMINADO'; show('Resultado indeterminado. Não repita: confira antes no portal de treinamento.'); }
-      return;
-    }
-    // Uma única chamada. O manual indica token de 30 segundos e numeração consumida na entrega: nunca repetir.
-    try {
-      const b = await fetch(API + 'numeracoes/receita-especial-retencao', { method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conselho: 'CRM', tipo: p.modo, documento: p.documento, uf: p.uf, cnpj: p.cnpj }) });
-      token = null; r.http_numeracao = b.status;
-      const j = await b.json().catch(() => ({}));
-      r.resposta = { inicio: j.inicio, fim: j.fim, quantidade: j.quantidade, mensagem: j.mensagem ?? j.message };
-      show(b.status === 201 ? 'Numeração fictícia recebida.' : 'A API recusou o pedido. Veja a mensagem abaixo.');
-    } catch { token = null; r.http_numeracao = r.http_numeracao ?? 'INDETERMINADO'; show('Resultado indeterminado. Não repita: confira antes no portal de treinamento.'); }
-  }
-  retorno();
-})();
+const $=s=>document.querySelector(s);
+const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+const add=(p,...c)=>{p.append(...c);return p};
+const el=(tag,cls,...children)=>add(node(tag,undefined,cls),...children);
+const button=(text,fn,cls='secondary')=>{const b=node('button',text,cls);b.type='button';b.addEventListener('click',fn);return b};
+const field=(label,name,placeholder='',type='text')=>{const i=node('input');i.name=name;i.type=type;i.placeholder=placeholder;i.required=true;i.maxLength=120;return el('label','',node('span',label),i)};
+const selectField=(label,name,opts)=>{const s=node('select');s.name=name;for(const [v,l] of opts){const o=node('option',l);o.value=v;s.append(o)}return el('label','',node('span',label),s)};
+const pill=(s,cls='')=>node('span',s,'pill '+cls);
+const labels={TRIAL:'Avaliação',SUSPENDED:'Suspensa',EXPIRED:'Expirada',CANCELLED:'Cancelada',ACTIVE:'Ativa',INACTIVE:'Inativa',PERSONAL:'Pessoal',ORGANIZATION:'Organização',PERSONAL_MEMBER:'Titular da conta',ORG_ADMIN:'Administrador comercial',ORG_MEMBER:'Membro',INVITED:'Convite pendente',REVOKED:'Revogado',STARTED:'Login iniciado',ABANDONED:'Abandonado',REQUESTED:'Em andamento',RECEIVED:'Recebida',REFUSED:'Recusada',INDETERMINATE:'Indeterminada'};
+const fmt=s=>labels[s]||s;
+const errors={USE_FICTIONAL_TEST_EMAIL:'Use um e-mail fictício terminado em .test.',PASSWORD_12_TO_128:'Senha de 12 a 128 caracteres.',INVALID_CREDENTIALS:'E-mail ou senha local inválidos.',ACCESS_DENIED:'Código de acesso inválido.',SNCR_TRAINING_ENDED:'O período de treinamento terminou.',ACCOUNT_UNAVAILABLE:'Conta indisponível.',SETUP_DENIED:'Código inválido ou operador já criado.',LOCAL_ACCOUNT_REQUIRED:'A conta local fictícia precisa existir e ser diferente da sua.',MEMBERSHIP_UNAVAILABLE:'Vínculo já existente ou revogado.',INVALID_CRM:'Informe CRM numérico válido no formato e selecione a UF.',DENIED:'Operação não autorizada neste contexto.',NO_ACTIVE_CONTEXT:'Selecione um vínculo ativo.',TRY_LATER:'Muitas tentativas. Aguarde um minuto.',STALE_CONTEXT:'O contexto mudou em outra aba. Confira a organização selecionada.',STALE_VERSION:'O registro mudou. Atualize a tela antes de tentar novamente.',INVALID_TERM:'Informe vigência entre 1 e 365 dias.',TERM_LIMIT:'A vigência não pode exceder 730 dias.',INVALID_TRANSITION:'Transição comercial indisponível.',LOGIN_REQUIRED:'Sua sessão local expirou.',SNCR_INDETERMINATE:'Há um pedido sem resposta confirmada para este CRM e tipo. O sistema não repete o pedido.',SNCR_MONTHLY_LIMIT:'Limite de 3 pedidos no mês atingido para este CRM e tipo.',SNCR_RETURN_DENIED:'O retorno do login não corresponde a um pedido válido desta sessão.',SNCR_LOT_EMPTY:'Esta faixa não tem mais números livres.'};
+let me=null,page='overview',mode='login',busy=false,sncr={mode:'OFF'};
+const returned=location.search?new URLSearchParams(location.search):null;if(returned)history.replaceState(null,'','/');
+function message(text,error=false){const n=$('#message');n.hidden=!text;n.textContent=text||'';n.classList.toggle('error',error)}
+const API='https://rjyeqfaxaagkdibkpvwu.supabase.co/functions/v1/sncr-saas-treino/api/',SID='sncr_sessao';
+const sid={get:()=>{try{return sessionStorage.getItem(SID)}catch{return null}},set:v=>{try{v?sessionStorage.setItem(SID,v):sessionStorage.removeItem(SID)}catch{}}};
+async function api(path,body){const headers={};if(sid.get())headers['x-sncr-sessao']=sid.get();if(body!==undefined)headers['Content-Type']='application/json';const res=await fetch(API+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),credentials:'omit',cache:'no-store',redirect:'error'});const v=await res.json();if(v.session)sid.set(v.session);if(res.status===401&&path!=='login'||path==='logout'&&res.ok)sid.set(null);if(!res.ok){const e=new Error(errors[v.code]||'Operação não concluída: '+v.code);e.status=res.status;throw e}return v}
+async function action(path,data,ok='Alteração salva.'){if(busy)return;busy=true;try{await api(path,data);await refresh();message(ok)}catch(e){message(e.message,true);if(e.status===401&&path!=='login')await start();else if(e.status===409){await refresh();message(e.message,true)}}finally{busy=false}}
+function form(fields,label,handler){const f=el('form','inline-form',...fields);const b=node('button',label,'primary');b.type='submit';f.append(b);f.addEventListener('submit',e=>{e.preventDefault();handler(Object.fromEntries(new FormData(f)))});return f}
+function table(headers,rows){if(!rows.length)return node('p','Nenhum registro neste contexto.','empty');const t=node('table'),th=node('tr');headers.forEach(h=>th.append(node('th',h)));const head=el('thead','',th),body=node('tbody');for(const row of rows){const tr=node('tr');for(const c of row){const td=node('td');td.append(typeof c==='string'?document.createTextNode(c):c);tr.append(td)}body.append(tr)}return el('div','tablewrap',add(t,head,body))}
+const compact=(h,r)=>el('div','compact',table(h,r));
+const auditTable=events=>table(['Data','Ator','Operação','Detalhes'],events.map(e=>[e.at,e.actor,e.action,e.detail?node('span',JSON.stringify(e.detail),'code'):'—']));
+const panel=(title,...children)=>el('section','panel',node('h2',title),...children);
+const stat=(title,value)=>el('div','panel',node('span',title,'muted'),node('p',String(value),'stat'));
+function setMode(m){mode=m;$('#name-field').hidden=m==='login';$('#name-field input').required=m!=='login';const code=m==='register'&&sncr.mode==='TRAINING';$('#code-field').hidden=!code;$('#code-field input').required=code;$('#auth-title').textContent=m==='login'?'Acessar sua conta':m==='register'?'Criar conta comercial':'Configurar operador local';$('#auth-submit').textContent=m==='login'?'Entrar':m==='register'?'Criar conta':'Configurar operador';$('#auth-form input[name=password]').autocomplete=m==='login'?'current-password':'new-password';for(const p of ['login','register','setup'])$('#'+p+'-tab').classList.toggle('active',m===p)}
+for(const p of ['login','register','setup'])$('#'+p+'-tab').addEventListener('click',()=>setMode(p));
+$('#auth-form').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;let d=Object.fromEntries(new FormData(e.target));if(mode==='login')delete d.name;if(mode!=='setup'&&!(mode==='register'&&sncr.mode==='TRAINING'))delete d.code;try{await api(mode,d);e.target.reset();page='overview';await refresh();message('Sessão iniciada.')}catch(e){message(e.message,true)}finally{busy=false}});
+$('#logout').addEventListener('click',async()=>{try{await api('logout',{});me=null;await start();message('Sessão encerrada.')}catch(e){message(e.message,true)}});
+$('#nav').addEventListener('click',e=>{if(e.target.dataset.page){page=e.target.dataset.page;render().catch(e=>message(e.message,true))}});
+async function start(){try{const s=await api('status');$('#setup-tab').hidden=!s.operatorSetup;sncr=s.sncr;if(sncr.mode==='TRAINING'){$('.environment').lastChild.textContent=' Treinamento';$('.notice strong').textContent='Ambiente de treinamento da Anvisa';$('.notice span:last-child').textContent='Não emite receita. Não insira dados de pacientes.'}me=await api('me');await refresh()}catch(e){me=null;$('#auth').hidden=false;$('#workspace').hidden=true;$('#nav').hidden=true;$('#user').hidden=true;$('#heading').textContent='Acesso comercial';setMode('login');if(e.status!==401)message(e.message,true)}}
+// Retorno do login: o navegador troca o session_id e entrega o token ao servidor local, uma única vez.
+async function sncrReturn(){if(!returned?.get('session_id')||!returned.get('state')||sncr.mode==='OFF')return;if(!me)return message('Sua sessão no sistema terminou durante o login. Nenhuma numeração foi pedida.',true);page='integration';busy=true;try{
+let t=null;try{const r=await fetch(sncr.base+'auth/token?'+new URLSearchParams({session_id:returned.get('session_id')}),{credentials:'omit',cache:'no-store',redirect:'error'});if(r.ok)t=(await r.json()).access_token}catch{}
+if(typeof t!=='string'||!t){await refresh();return message('O login voltou, mas o token não foi entregue. Nenhuma numeração foi pedida.',true)}
+const v=await api('sncr/lot',{state:returned.get('state'),token:t});await refresh();
+message(v.state==='RECEIVED'?'Numeração '+kind()+' recebida.':v.state==='REFUSED'?'Pedido recusado: '+(v.message||'HTTP '+v.http):'Resultado indeterminado. O pedido não será repetido.',v.state!=='RECEIVED')}catch(e){await refresh();message(e.message,true)}finally{busy=false}}
+const kind=()=>sncr.mode==='TRAINING'?'de treinamento':'simulada';
+async function sncrPage(target,p){const v=await api('sncr');if(page!==p)return;
+target.append(panel(sncr.mode==='TRAINING'?'Numeração SNCR — TREINAMENTO':'Numeração SNCR — SIMULAÇÃO',node('p',sncr.mode==='TRAINING'?'Entre com a sua própria conta gov.br. Os números são fictícios e não valem para receitas.':'Servidor simulado neste computador. Nenhuma chamada à Anvisa e nenhuma numeração oficial.'),node('p','CNPJ da plataforma (configuração): '+v.cnpj,'small'),
+v.balance.length?form([selectField('CRM','crm',me.registrations.map(r=>[r.uf+'|'+r.number,'CRM '+r.number+' / '+r.uf])),selectField('Tipo','type',[['RCE','RCE'],['RET','RET']])],'Conectar e pedir numeração',async d=>{if(busy)return;busy=true;try{const [uf,number]=d.crm.split('|');const s=await api('sncr/start',{uf,number,type:d.type});location.assign(s.login)}catch(e){message(e.message,true)}finally{busy=false}}):node('p','Cadastre um CRM em Inscrições profissionais.','muted')),
+panel('Saldo de pedidos em '+v.month.split('-').reverse().join('/'),compact(['CRM e tipo','Restantes'],v.balance.map(b=>[b.number+' / '+b.uf+' · '+b.type,b.remaining+' de '+v.monthlyMax]))),
+panel('Faixas recebidas',compact(['Faixa'],v.lots.map(l=>[el('div','',node('strong',l.number+' / '+l.uf+' · '+l.type),node('p',l.start+' a '+l.end,'code'),node('p',l.free+' números livres','small'),button('Reservar um número',async()=>{if(busy)return;busy=true;try{const r=await api('sncr/reserve',{lot:l.id,request:crypto.randomUUID()});await refresh();message('Número reservado ('+kind()+'): '+r.number)}catch(e){message(e.message,true)}finally{busy=false}}))]))),
+panel('Histórico de pedidos',compact(['Pedido','Situação'],v.attempts.map(t=>[el('div','',node('strong',t.number+' / '+t.uf+' · '+t.type),node('p',new Date(t.created).toLocaleString('pt-BR'),'small')),el('div','',pill(fmt(t.state),t.state==='RECEIVED'?'':'pending'),node('p',t.message||(t.http?'HTTP '+t.http:'Sem resposta'),'small'))]))),
+panel('Bloqueios mantidos',node('p','Emissão, assinatura e ativação indisponíveis. Ativação HOLD · Produção NO-GO','small')))}
+async function refresh(){me=await api('me');if(me.account.role==='OPERATOR'&&!['licence','integration','sessions'].includes(page))page='licence';$('#auth').hidden=true;$('#workspace').hidden=false;$('#nav').hidden=false;$('#user').hidden=false;$('#user-name').textContent=me.account.name;for(const b of $('#nav').querySelectorAll('button'))b.hidden=me.account.role==='OPERATOR'&&!['licence','integration','sessions'].includes(b.dataset.page);await render()}
+async function render(){if(!me)return;const target=$('#content');target.replaceChildren();const p=page;const titles={overview:'Visão geral',identity:'Inscrições profissionais',organizations:'Organizações e vínculos',licence:'Licenças comerciais',integration:'Integração SNCR',sessions:'Sessões locais'};$('#heading').textContent=titles[p];for(const b of $('#nav').querySelectorAll('button'))b.classList.toggle('active',b.dataset.page===p);
+if(p==='integration'&&sncr.mode!=='OFF'&&me.account.role==='MEMBER')return sncrPage(target,p);
+if(p==='integration'){target.append(panel('Integração oficial indisponível',node('p','Identidade Gov.br/CFM pendente. Não existem rotas para obter credenciais, numeração, assinatura, emissão ou transmissão de receituário.'),el('div','guard-grid',...Object.entries(me.authority.guards).map(([k,v])=>el('div','guard',node('strong',k),node('span',v)))),node('p','Ativação HOLD · Produção NO-GO','small')));return}
+if(p==='sessions'){const v=await api('sessions');if(page!==p)return;target.append(panel('Sessões comerciais',node('p',v.count+' de '+v.max+' sessões ativas.'),node('p','Sessão atual até '+new Date(v.expiresAt).toLocaleString('pt-BR'),'small'),button('Encerrar outras sessões',()=>action('sessions/revoke-others',{},'Outras sessões encerradas.'))));return}
+if(me.account.role==='OPERATOR'){
+ const commercial=await api('commercial-admin');if(page!==p)return;
+ const history=panel('Histórico comercial',node('p','Selecione uma organização ou conta para consultar o histórico restrito.','small'));
+ target.append(panel('Assinaturas sintéticas',node('p','Vigência e renovação sem cobrança; independentes da licença.','small'),table(['Organização / ID','Assinatura / vigência','Alterar','Histórico'],commercial.tenants.map(t=>{
+ const choices={TRIAL:['ACTIVE','CANCELLED'],ACTIVE:['ACTIVE','SUSPENDED','EXPIRED','CANCELLED'],SUSPENDED:['ACTIVE','EXPIRED','CANCELLED'],EXPIRED:['ACTIVE','CANCELLED'],CANCELLED:[]}[t.subscription];
+ const sel=node('select');for(const v of choices){const o=node('option',v==='ACTIVE'&&t.subscription==='ACTIVE'?'Renovar':fmt(v));o.value=v;sel.append(o)}
+ const days=node('input');days.type='number';days.min='1';days.max='365';days.value=String(t.termDays||30);days.setAttribute('aria-label','Dias de vigência');
+ const auto=node('input');auto.type='checkbox';auto.checked=t.autoRenew;
+ const update=()=>{days.disabled=sel.value!=='ACTIVE';auto.disabled=sel.value!=='ACTIVE'};sel.addEventListener('change',update);update();
+ return [t.name||t.id,el('div','',pill(fmt(t.subscription)),node('p',t.expiresAt?new Date(t.expiresAt).toLocaleString('pt-BR'):'Sem vigência definida','small'),node('p',t.autoRenew?'Renovação sintética automática':'Renovação manual','small')),choices.length?el('div','',sel,el('label','',node('span','Dias'),days),el('label','',auto,node('span','Renovar automaticamente (sem cobrança)')),button('Atualizar',()=>action('subscription',{tenant:t.id,state:sel.value,version:t.subscriptionVersion,termDays:sel.value==='ACTIVE'?Number(days.value):null,autoRenew:sel.value==='ACTIVE'&&auto.checked}))):node('span','Encerrada'),button('Consultar',async()=>{try{const v=await api('commercial-audit',{tenant:t.id});history.replaceChildren(node('h2','Histórico comercial — '+(t.name||t.id)),auditTable(v.events))}catch(e){message(e.message,true)}})]
+ }))));
+ const rows=commercial.tenants.map(t=>{const select=node('select');for(const x of ['TRIAL','ACTIVE','INACTIVE']){const o=node('option',fmt(x));o.value=x;o.selected=t.licence===x;select.append(o)}return [t.name||t.id,fmt(t.kind),pill(fmt(t.licence)),el('div','row',select,button('Salvar',()=>action('licence',{tenant:t.id,licence:select.value,version:t.version}),'primary'))]});target.append(panel('Painel do operador comercial',node('p','Sem dados profissionais ou autoridade clínica.','small'),table(['Tenant','Tipo','Licença atual','Alterar'],rows)),history);return}
+if(p==='overview'){target.append(el('div','grid',stat('Inscrições declaradas',me.registrations.length),stat('Vínculos ativos',me.links.filter(l=>l.state==='ACTIVE').length),stat('Convites pendentes',me.links.filter(l=>l.state==='INVITED').length)),panel('Contexto de trabalho',me.context?el('div','row between',node('strong',me.context.name),pill(fmt(me.context.licence))):node('p','Selecione um vínculo ativo em Organizações e vínculos.','muted'),button('Gerenciar vínculos',()=>{page='organizations';render().catch(e=>message(e.message,true))})),panel('Identidade profissional',pill('Pendente de validação oficial','pending'),node('p','O cadastro e a licença comercial nunca conferem autoridade clínica.','small')))}
+if(p==='identity'){const ufs='AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ');target.append(panel('Declarar inscrição fictícia',form([field('CRM','documento','000123'),selectField('UF','uf',ufs.map(u=>[u,u]))],'Adicionar CRM',d=>action('crm',{...d,conselho:'CRM'},'Inscrição declarada; validação oficial pendente.'))),panel('Minhas inscrições',table(['CRM','UF','Validação'],me.registrations.map(r=>[r.number,r.uf,r.verification==='CONFIRMED_TRAINING_ONLY'?pill('Confirmada no treinamento'):r.verification==='CONFIRMED_SIMULATION_ONLY'?pill('Confirmada só na simulação'):pill('Pendente','pending')]))))}
+if(p==='organizations'){const rows=me.links.map(l=>[l.name,fmt(l.role),pill(fmt(l.state),l.state==='ACTIVE'?'':'pending'),l.state==='ACTIVE'?button(me.context?.id===l.tenant?'Selecionado':'Selecionar',()=>action('select',{tenant:l.tenant},'Contexto selecionado.')):l.state==='INVITED'?button('Aceitar',()=>action('accept',{tenant:l.tenant,version:l.version},'Convite aceito.')):node('span','—')]);target.append(panel('Meus vínculos',table(['Organização','Papel','Estado','Ação'],rows)),panel('Nova organização fictícia',form([field('Nome','name','Clínica Exemplo')],'Criar organização',d=>action('organization',d))));if(me.context?.role==='ORG_ADMIN'){const snapshot=me.context;const ctx=snapshot.id;const result=await api('members');const history=await api('admin-audit');if(page!==p||me.context?.id!==ctx)return;if(result.tenant!==ctx||history.tenant!==ctx){message('O contexto mudou em outra aba. Atualize a tela.',true);return}target.append(panel('Histórico administrativo',auditTable(history.events)));target.append(panel('Editar organização',form([field('Novo nome','name',snapshot.name)],'Salvar nome',d=>action('organization/rename',{...d,tenant:ctx,version:snapshot.version}))),panel('Membros de '+me.context.name,form([field('E-mail local existente','email','colega@demo.test','email')],'Convidar',d=>action('invite',{...d,tenant:ctx})),table(['Nome','E-mail','Estado','Ação'],result.members.map(m=>[m.name,m.email,pill(fmt(m.state),m.state==='ACTIVE'?'':'pending'),m.role==='ORG_MEMBER'&&m.state!=='REVOKED'?button('Revogar',()=>{if(confirm('Revogar este vínculo? Ele não poderá ser reativado neste MVP.'))action('revoke',{tenant:ctx,account:m.id,version:m.version})},'danger'):node('span','—')]))))}}
+if(p==='licence'){const c=me.context;target.append(panel('Licença do contexto selecionado',c?el('div','row between',el('div','',node('strong',c.name),node('p',c.id,'code')),pill(fmt(c.licence))):node('p','Selecione um vínculo ativo para visualizar sua licença.','muted'),c?.subscription?node('p','Assinatura: '+fmt(c.subscription.state)+' · '+(c.subscription.expiresAt?new Date(c.subscription.expiresAt).toLocaleString('pt-BR'):'sem vigência definida')):node('p',''),node('p','Somente o operador comercial local pode alterar licenças. Não há cobrança, contratação, pagamento ou efeito regulatório.','small')))}
+}
+start().then(sncrReturn);
