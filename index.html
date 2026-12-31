@@ -1,18 +1,14 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SNCR – Teste de integração (treinamento)</title>
-<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api-gateway.hmg.apps.anvisa.gov.br https://rjyeqfaxaagkdibkpvwu.supabase.co/functions/v1/sncr-hmg-servidor; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="style.css"></head><body><main>
-<p class="tag">AMBIENTE DE TREINAMENTO</p>
-<h1>Conexão com o SNCR</h1>
-<p>Entre com a sua própria conta gov.br. Sua senha é digitada só na página do gov.br e não passa por aqui.</p>
-<form id="f" autocomplete="off">
-<label>Número do CRM<input id="documento" inputmode="numeric" maxlength="10" required></label>
-<label>UF do CRM<input id="uf" maxlength="2" required></label>
-<label>CNPJ da empresa mantenedora<input id="cnpj" inputmode="numeric" maxlength="18"></label>
-<label>O que testar<select id="modo"><option value="LOGIN">Somente o login</option><option value="RCE">Login e numeração fictícia RCE</option><option value="RET">Login e numeração fictícia RET</option><option value="RCE_SERVIDOR">Login e RCE pedida pelo servidor</option></select></label>
-<button id="ir" type="submit">Entrar com gov.br</button></form>
-<p id="msg" role="status" aria-live="polite"></p><pre id="out" hidden></pre>
-<p class="nota">Não use dados de pacientes. Este teste não emite receita.</p>
-</main><script src="app.js"></script></body></html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://rjyeqfaxaagkdibkpvwu.supabase.co/functions/v1/sncr-saas-treino/api/ https://api-gateway.hmg.apps.anvisa.gov.br; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SNCR | Workspace comercial</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<body><div class="app"><aside class="sidebar">
+<div class="brand"><div class="brandmark">S</div><div><strong>SNCR</strong><span>Workspace comercial</span></div></div>
+<div class="environment"><span class="dot"></span> Treinamento</div>
+<nav id="nav" hidden><button data-page="overview">Visão geral</button><button data-page="identity">Inscrições profissionais</button><button data-page="organizations">Organizações e vínculos</button><button data-page="licence">Licenças</button><button data-page="sessions">Sessões locais</button><button data-page="integration">Integração SNCR</button></nav>
+<div class="sidefoot"><strong>Jaysla Gestão</strong><small>Mantenedora proposta</small><small>20P45_v3 · Treinamento</small></div>
+</aside><main><header class="topbar"><div><span class="muted">Produto SaaS / Multi-Tenant</span><h1 id="heading">Acesso comercial</h1></div><div id="user" hidden><span id="user-name"></span><button id="logout" class="secondary">Sair</button></div></header>
+<div class="notice"><span class="dot amber"></span><strong>Ambiente de treinamento da Anvisa</strong><span>Não emite receita. Não insira dados de pacientes.</span></div>
+<div id="message" role="status" aria-live="polite" hidden></div>
+<section id="auth" class="auth-layout"><div class="hero"><p class="kicker">ONBOARDING COMERCIAL</p><h2>Seu espaço profissional, em um só lugar.</h2><p>Organize inscrições, vínculos e licenças de forma independente da autorização clínica.</p><div class="hero-lines"><div><span>Conta comercial individual</span></div><div><span>Inscrições CRM/UF declaradas</span></div><div><span>Organizações e licenças segregadas</span></div></div></div>
+<div class="panel auth-panel"><div class="tabs"><button id="login-tab" class="active">Entrar</button><button id="register-tab">Criar conta</button><button id="setup-tab" hidden>Operador</button></div><h2 id="auth-title">Acessar sua conta</h2><form id="auth-form"><label id="name-field" hidden>Nome fictício<input name="name" maxlength="90" placeholder="Profissional Exemplo"></label><label>E-mail fictício<input name="email" type="email" required placeholder="medico@demo.test" maxlength="120" autocomplete="username"></label><label>Senha<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password" placeholder="Mínimo 12 caracteres"></label><label id="code-field" hidden>Código de acesso<input name="code" autocomplete="off" maxlength="64"></label><button id="auth-submit" class="primary" type="submit">Entrar</button></form><p class="small">Crie uma senha só para este sistema. Não use a senha do gov.br.</p></div></section>
+<section id="workspace" hidden><div id="content"></div></section>
+</main></div></body></html>
